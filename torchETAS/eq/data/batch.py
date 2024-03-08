@@ -82,7 +82,7 @@ class Batch(DotDict):
         other_attr_names = [
             k
             for k in sequences[0].keys()
-            if k not in sequences[0].default_sequence_attrs
+            if k not in sequences[0].default_sequence_attrs and "bounds" not in k
         ]
         other_attr = {}
         for name in other_attr_names:
@@ -91,6 +91,11 @@ class Batch(DotDict):
             other_attr[name] = pad_sequence(
                 values, padding_value=0, max_len=padded_seq_len
             )
+        # other_attr_bounds = {}
+        # for name in other_attr_names:
+        #     other_attr_bounds[name] = torch.nested.nested_tensor(
+        #         [seq[name + "_bounds"] for seq in sequences]
+        #     )
 
         return Batch(
             inter_times=inter_times,
@@ -101,7 +106,7 @@ class Batch(DotDict):
             mask=mask,
             start_idx=start_idx,
             end_idx=end_idx,
-            **other_attr,
+            **other_attr,  # **other_attr_bounds,
         )
 
     @property
