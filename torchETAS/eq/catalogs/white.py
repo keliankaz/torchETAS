@@ -6,10 +6,11 @@ import numpy as np
 import pandas as pd
 import requests
 import torch
+import utm
 
 from eq.data import Catalog, InMemoryDataset, Sequence, default_catalogs_dir
 
-from .utils import train_val_test_split_sequence
+from eq.catalogs.utils import train_val_test_split_sequence
 
 
 def trim(x_min: float, x_max: float, percentile: float) -> Tuple[float, float]:
@@ -33,6 +34,7 @@ class White(Catalog):
             "name": "White",
             "freq": "1D",
             "mag_roundoff_error": 0.01,
+            "jitter_magnitude": True,
             "mag_completeness": mag_completeness,
             "start_ts": pd.Timestamp("2008-01-01"),
             "end_ts": pd.Timestamp("2021-01-01"),
@@ -74,10 +76,16 @@ class White(Catalog):
         raw_df[["time", "Ml"]] = raw_df[["Ml", "time"]]
         raw_df["time"] = pd.to_datetime(raw_df["time"])
 
+        # Add random noise to magnitudes to avoid issues with binning
+        if self.metadata["jitter_magnitude"]:
+            raw_df["Ml"] = raw_df["Ml"] + np.random.normal(
+                0.0, self.metadata["mag_roundoff_error"], size=len(raw_df)
+            )
+
         # Select events with magnitude above Mc
         large_mag_df = raw_df.loc[raw_df["Ml"] > self.metadata["mag_completeness"]]
 
-        # Remove events on the boundary - sensors are noisy there
+        # Remove events on the boundary
         lat_range = [large_mag_df["latitude"].min(), large_mag_df["latitude"].max()]
         lon_range = [large_mag_df["longitude"].min(), large_mag_df["longitude"].max()]
 
@@ -104,11 +112,17 @@ class White(Catalog):
         arrival_times = ((subset_df.time - start_ts) / pd.Timedelta("1 day")).values
         inter_times = np.diff(arrival_times, prepend=[t_start], append=[t_end])
         mag = subset_df.Ml.values
+        lat = subset_df.latitude.values
+        lon = subset_df.longitude.values
+
+        easting, northing, _, _ = utm.from_latlon(lat, lon)
 
         seq = Sequence(
             inter_times=torch.as_tensor(inter_times, dtype=torch.float32),
             t_start=t_start,
             mag=torch.as_tensor(mag, dtype=torch.float32),
+            x=easting,
+            y=northing,
         )
         dataset = InMemoryDataset(sequences=[seq])
 

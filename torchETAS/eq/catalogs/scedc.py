@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import requests
 import torch
+import utm
 
 from eq.data import Catalog, InMemoryDataset, Sequence, default_catalogs_dir
 
@@ -43,6 +44,7 @@ class SCEDC(Catalog):
             "name": f"SCEDC",
             "freq": "1D",
             "mag_roundoff_error": 0.1,
+            "jitter_magnitude": True,
             "mag_completeness": mag_completeness,
             "start_ts": pd.Timestamp("1981-01-01"),
             "end_ts": pd.Timestamp("2020-01-01"),
@@ -87,7 +89,9 @@ class SCEDC(Catalog):
         )
 
         for iyear in year_range:
-            stream = requests.get(url="{}{}.catalog".format(self.url, iyear)).content
+            stream = requests.get(
+                url="{}{}.catalog".format(self.url, iyear), verify=False
+            ).content
 
             raw_df.append(
                 pd.read_csv(
@@ -108,6 +112,10 @@ class SCEDC(Catalog):
         )
 
         raw_df.sort_values(by=["date_time"], inplace=True)
+        if self.metadata["jitter_magnitude"]:
+            raw_df["magnitude"] = raw_df["magnitude"] + np.random.normal(
+                0.0, self.metadata["mag_roundoff_error"], size=len(raw_df)
+            )
         subset_df = raw_df.loc[raw_df["magnitude"] > self.metadata["mag_completeness"]]
 
         start_ts = self.metadata["start_ts"]
@@ -124,9 +132,16 @@ class SCEDC(Catalog):
         ).values
         inter_times = np.diff(arrival_times, prepend=[t_start], append=[t_end])
         mag = subset_df["magnitude"].values
+        lat = subset_df["latitude"].values
+        lon = subset_df["longitude"].values
+
+        easting, northing, _, _ = utm.from_latlon(lat, lon)
+
         seq = Sequence(
             inter_times=torch.as_tensor(inter_times, dtype=torch.float32),
             mag=torch.as_tensor(mag, dtype=torch.float32),
+            x=torch.as_tensor(easting, dtype=torch.float32),
+            y=torch.as_tensor(northing, dtype=torch.float32),
         )
         dataset = InMemoryDataset(sequences=[seq])
         dataset.save_to_disk(self.root_dir / "full_sequence.pt")
