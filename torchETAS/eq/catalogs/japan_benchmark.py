@@ -88,13 +88,13 @@ class JapanBenchmark(Catalog):
         mag = df.mag.values
 
         if self.metadata["utm"] is True:
+            x=torch.as_tensor(df.lon.values, dtype=torch.float32)
+            y=torch.as_tensor(df.lat.values, dtype=torch.float32)
+        else: 
             x, y = [
-                torch.as_tensor(coordinates, dtype=torch.fault32) 
+                torch.as_tensor(coordinates, dtype=torch.float32) 
                 for coordinates in utm.from_latlon(df.lat.values, df.lon.values)[:2]
             ]
-        else: 
-            x=torch.as_tensor(df.lon.values, dtype=torch.float32),
-            y=torch.as_tensor(df.lat.values, dtype=torch.float32),
 
         return InMemoryDataset(
             sequences=[
