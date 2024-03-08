@@ -51,7 +51,7 @@ class Hauksson(Catalog):
         test_start_ts: pd.Timestamp = pd.Timestamp("2016-01-01"),
     ):
         metadata = {
-            "name": f"HaukssonEtAl",
+            "name": "HaukssonEtAl",
             "freq": "1D",
             "mag_completeness": mag_completeness,
             "start_ts": pd.Timestamp("1981-01-01"),
